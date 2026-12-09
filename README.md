@@ -180,7 +180,8 @@ Permite enseñar el CRM a un partner **sin darle acceso total**: solo ve
   - Cada guardado deja la versión anterior en `crm:historial`, con las 20 últimas.
   - El turno de edición caduca solo a los 120 s sin latido.
   - Para no gastar el plan gratuito, el sondeo (cada 15 s) envía la versión que
-    ya tiene: si no cambió, el servidor responde 304 sin descargar nada. Además,
+    ya tiene: si no cambió, el servidor responde sin datos (marca
+    `x-crm-unchanged`; no se usa 304 porque Vercel le quita las cabeceras). Además,
     se pausa con la pestaña oculta o tras 30 min sin uso.
 - **Recuperar una versión anterior:** en la consola de Upstash (o con
   `LRANGE crm:historial 0 19`), se copia la que interese y se vuelve a subir con

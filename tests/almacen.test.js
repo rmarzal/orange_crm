@@ -81,15 +81,17 @@ test("rechaza una versión que no sea más nueva que la guardada", async () => {
   assert.equal((await pedir("PUT", "pipeline.json", { cuerpo: doc(11) })).status, 200);
 });
 
-test("si la versión del cliente coincide, responde 304 sin cuerpo y con el turno de edición", async () => {
+test("si la versión del cliente coincide, responde sin cuerpo, marcado como sin cambios y con el turno (Vercel quita las cabeceras de los 304)", async () => {
   await pedir("PUT", "pipeline.json", { cuerpo: doc(7) });
   await pedir("PUT", "pipeline.lock.json", { cuerpo: { user: "Ana", ts: 123 } });
   const res = await pedir("GET", "pipeline.json", { cabeceras: { "x-crm-version": "7" } });
-  assert.equal(res.status, 304);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-crm-unchanged"), "1");
   assert.equal(await res.text(), "");
   assert.deepEqual(JSON.parse(res.headers.get("x-crm-lock")), { user: "Ana", ts: 123 });
   const nuevo = await pedir("GET", "pipeline.json", { cabeceras: { "x-crm-version": "6" } });
   assert.equal(nuevo.status, 200);
+  assert.equal(nuevo.headers.get("x-crm-unchanged"), null);
 });
 
 test("valida el contenido: JSON, data como lista y versión entera", async () => {

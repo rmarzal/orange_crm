@@ -1899,7 +1899,7 @@ function serverDir(){
         if(name===BACKUP_FILE)return "";                            // el servidor guarda su propio historial
         if(name===LOCK_FILE&&nowMs()-lockAt<3000)return lock||"";   // el turno llega con el sondeo
         const v=cloud.version,r=await req("GET",name);
-        if(r.status===304)return JSON.stringify({version:v});       // sin cambios: no se descarga
+        if(r.headers.get("x-crm-unchanged")==="1")return JSON.stringify({version:v});   // sin cambios: no se descarga
         if(r.status===404)return "";
         if(!r.ok)throw new Error("HTTP "+r.status);
         return await r.text();}};},

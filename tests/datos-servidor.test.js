@@ -112,12 +112,12 @@ test("lo que guarda una persona lo ve otra sin recargar", async () => {
   await a.context.close(); await b.context.close();
 });
 
-test("el sondeo sin cambios no descarga el pipeline (respuesta 304)", async () => {
+test("el sondeo sin cambios no descarga el pipeline", async () => {
   await mem.guardarPipeline(JSON.stringify(docServidor(3, [fila(1, "Cliente Uno")])), 3, 20);
   const { context, page } = await abrir();
   const antes = peticiones.length;
-  const estado = await page.evaluate(async () => (await fetch("/api/store?f=pipeline.json", { headers: { "x-crm-version": String(cloud.version) } })).status);
-  assert.equal(estado, 304);
+  const r = await page.evaluate(async () => { const x = await fetch("/api/store?f=pipeline.json", { headers: { "x-crm-version": String(cloud.version) } }); return [x.headers.get("x-crm-unchanged"), (await x.text()).length]; });
+  assert.deepEqual(r, ["1", 0]);
   await page.evaluate(() => pullData(false));
   assert.ok(peticiones.length - antes <= 2, "el sondeo hizo demasiadas peticiones");
   await context.close();
