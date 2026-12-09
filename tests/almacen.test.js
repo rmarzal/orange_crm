@@ -5,7 +5,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import middleware from "../middleware.js";
-import { crearManejador, almacenMemoria, HISTORIAL_MAX } from "../lib/almacen.js";
+import { crearManejador, almacenMemoria, HISTORIAL_MAX, prefijoClaves } from "../lib/almacen.js";
 
 const BASE = "https://crm.example.test";
 let mem, api, cookie;
@@ -137,4 +137,10 @@ test("cada guardado conserva la versión anterior en un historial acotado", asyn
 
 test("otros métodos: 405", async () => {
   assert.equal((await pedir("POST", "pipeline.json", { cuerpo: doc(1) })).status, 405);
+});
+
+test("producción y previews usan claves distintas en el almacén", () => {
+  assert.equal(prefijoClaves("production"), "crm:");
+  assert.equal(prefijoClaves("preview"), "crm-preview:");
+  assert.equal(prefijoClaves(undefined), "crm-dev:");
 });
