@@ -128,3 +128,44 @@ test("«Cerrar sesión» solo aparece servido por http(s), no al abrir el archiv
   assert.equal(await web.page.locator("#logout").getAttribute("href"), "/logout");
   await web.context.close();
 });
+
+async function descargarCsv(page, selector) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click(selector)]);
+  const csv = (await readFile(await dl.path(), "utf8")).replace(/^\uFEFF/, "");
+  const [cab, ...filas] = csv.split("\n");
+  return { cols: cab.split(";"), filas };
+}
+
+test("CSV: el código va al final (no descoloca columnas existentes) y se protege frente a fórmulas", async () => {
+  const datos = [{ ...DATOS[0], opp: "=1+1" }];
+  const { context, page } = await abrir({ datos });
+  await pestaña(page, "table");
+  const { cols, filas } = await descargarCsv(page, "#export");
+  assert.equal(cols[0], "cliente");
+  assert.equal(cols.at(-1), "codigo_oportunidad");
+  assert.equal(filas[0].split(";").at(-1), "'=1+1");
+  await context.close();
+});
+
+test("CSV de la papelera incluye el código de oportunidad", async () => {
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  await page.addInitScript(([k, d, t]) => { localStorage.setItem(k, d); localStorage.setItem(k + "_trash", t); },
+    [LS_KEY, JSON.stringify(DATOS), JSON.stringify([{ ...DATOS[0], id: 9, opp: "OPP-9990001", deletedAt: "2026-12-01" }])]);
+  await page.goto(pathToFileURL(INDEX).href);
+  await pestaña(page, "dups");
+  const { cols, filas } = await descargarCsv(page, "#trash-export");
+  assert.equal(filas[0].split(";")[cols.indexOf("codigo_oportunidad")], "OPP-9990001");
+  await context.close();
+});
+
+test("guardar la ficha sin tocar un código con espacios no inventa cambios en el histórico", async () => {
+  const { context, page } = await abrir({ datos: [{ ...DATOS[0], opp: " OPP-1234567 " }] });
+  await pestaña(page, "board");
+  await page.locator('.kcard[data-id="1"] .kc-cli').click();
+  await page.click("#m-save");
+  const d = JSON.parse(await page.evaluate((k) => localStorage.getItem(k), LS_KEY))[0];
+  assert.ok(!d.history.some((h) => /Código de oportunidad/.test(h.t)), "anotó un cambio inexistente");
+  await context.close();
+});

@@ -24,8 +24,23 @@ const login = (password) => new Request(BASE + "/login", {
 const sigue = (res) => res.headers.get("x-middleware-next") === "1";
 const cookieDe = (res) => (res.headers.get("set-cookie") || "").split(";")[0];
 
-test("el matcher cubre todas las rutas", () => {
-  assert.ok(config && config.matcher, "falta config.matcher");
+test("el matcher cubre todas las rutas (raíz incluida)", () => {
+  assert.equal(config.matcher, "/:path*");
+});
+
+test("sin sesión, una ruta profunda pedida desde el navegador lleva al login", async () => {
+  const res = await middleware(get("/cualquier/ruta"));
+  assert.equal(res.status, 302);
+  assert.equal(new URL(res.headers.get("location"), BASE).pathname, "/login");
+});
+
+test("en producción no se puede anular el retraso ante contraseña incorrecta", async () => {
+  process.env.VERCEL_ENV = "production";
+  process.env.CRM_LOGIN_DELAY_MS = "0";
+  const t0 = Date.now();
+  await middleware(login("no-es-la-buena"));
+  delete process.env.VERCEL_ENV;
+  assert.ok(Date.now() - t0 >= 700, "el retraso se anuló en producción");
 });
 
 test("sin sesión, la app redirige al login y no la sirve", async () => {
