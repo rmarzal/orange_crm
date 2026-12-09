@@ -23,8 +23,9 @@ público; los datos reales se cargan aparte, en local, y nunca se suben aquí.
    detección de conflictos.
 
 Sin conectar carpeta, cada cambio se guarda solo en el navegador de esa
-persona (`localStorage`). No se publica con GitHub Pages ni ninguna URL
-pública: es un fichero que se reparte y se abre en local.
+persona (`localStorage`). El mismo fichero puede abrirse en local o usarse
+desde la versión web protegida con contraseña (ver «Versión web en Vercel»).
+No se publica con GitHub Pages ni ninguna URL abierta.
 
 ## Funcionalidades
 
@@ -42,6 +43,11 @@ pública: es un fichero que se reparte y se abre en local.
   histórico) y botón para duplicar una oportunidad.
 - **Revisión**: clientes duplicados, oportunidades sin clasificar, casos
   marcados para revisar y papelera de eliminadas (recuperable).
+- **Código de oportunidad** (campo `opp`, p. ej. `OPP-0000000`): se rellena
+  en el alta o en la ficha, aparece como etiqueta en cada tarjeta del Kanban,
+  como columna «Código» en Registros, en «Exportar CSV» (columna
+  `codigo_oportunidad`, también en el CSV de la papelera y en el de Reports) y
+  se puede buscar desde el buscador. Cada cambio queda en el histórico.
 - **Ficha de oportunidad**: edición completa de todos los campos, con
   histórico de cambios.
 - **Registros**: tabla ordenable por columna, con buscador y exportación a
@@ -142,6 +148,33 @@ Permite enseñar el CRM a un partner **sin darle acceso total**: solo ve
   aplicación y no se sobrescribe el archivo compartido.
 - Copia de seguridad automática (`pipeline.backup.json`) en cada guardado
   a la carpeta compartida.
+
+## Versión web en Vercel
+
+- Proyecto de Vercel `orange-crm` (cuenta `rmarzal`), conectado a este
+  repositorio: cada fusión en `main` despliega producción y cada rama o PR
+  genera una preview. No hay paso de build: se sirve `index.html` tal cual
+  (`vercel.json`, y `.vercelignore` deja fuera README, AGENTS y pruebas).
+- **Acceso con contraseña del lado servidor** (`middleware.js`, Vercel Routing
+  Middleware): sin sesión válida no se entrega ningún archivo, tampoco en las
+  previews. Login en `/login`, salida en `/logout` (enlace «Cerrar sesión» en
+  la cabecera, solo visible en la versión web). La sesión es una cookie
+  `HttpOnly; Secure; SameSite=Lax` firmada con HMAC, dura 12 h y caduca al
+  cambiar la contraseña.
+- La contraseña (`CRM_PASSWORD`) y el secreto de firma (`CRM_SESSION_SECRET`)
+  viven solo en las variables de entorno de Vercel (Production y Preview) y en
+  1Password; nunca en el código. Si faltan, el despliegue queda cerrado (503).
+- Los datos siguen en el navegador de cada usuario o en la carpeta compartida:
+  Vercel no guarda oportunidades.
+
+## Pruebas
+
+```bash
+cd tests && npm ci && npm test
+```
+
+`codigo-oportunidad.test.js` recorre la app real en Chromium sin cabeza con
+datos sintéticos; `acceso.test.js` prueba el control de acceso del servidor.
 
 ## Estado
 

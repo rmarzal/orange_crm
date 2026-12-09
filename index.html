@@ -122,6 +122,9 @@
   .kcard.is-dup{border-color:color-mix(in srgb,var(--bad) 45%,var(--border))}
   .kc-rev{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.02em;color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);padding:0 5px;border-radius:5px;margin-left:6px;vertical-align:middle}
   .kcard{position:relative}
+  .kcard .kc-opp{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.02em;color:var(--accent-ink);background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);padding:1px 7px;border-radius:5px;margin-top:5px;margin-right:4px;font-variant-numeric:tabular-nums}
+  .logout-link{font-size:12px;font-weight:600;color:var(--ink-2);text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:3px 10px;margin-left:8px}
+  .logout-link:hover{color:var(--ink);background:var(--surface-2)}
   .kc-dup-btn{position:absolute;top:5px;right:5px;padding:2px 9px;border:1px solid var(--border);background:var(--surface-2);border-radius:6px;color:var(--ink-2);font-size:10.5px;font-weight:700;letter-spacing:.02em;cursor:pointer;transition:all .15s;line-height:1.5}
   .kc-dup-btn:hover{border-color:var(--accent);color:var(--accent-ink);background:var(--surface)}
   .kc-dup-btn:hover{border-color:var(--accent);color:var(--accent-ink);opacity:1}
@@ -345,7 +348,7 @@
       <h1>Pipeline Comercial · Funnel & Seguimiento</h1>
       <span id="rec-count" hidden></span>
     </div>
-    <span class="proto-tag" id="app-version">Versión v20</span>
+    <span><span class="proto-tag" id="app-version">Versión v20</span><a class="logout-link" id="logout" href="/logout" hidden>Cerrar sesión</a></span>
   </header>
   <div id="cloudbar" class="cloudbar" style="display:none"></div>
 
@@ -522,7 +525,7 @@
     <div class="twrap">
       <table>
         <thead><tr>
-          <th data-sort="cliente">Cliente</th><th data-sort="region">Territorio</th><th data-sort="bdm">BDM</th><th data-sort="kam">KAM</th><th data-sort="tipologia">Tipología</th>
+          <th data-sort="cliente">Cliente</th><th data-sort="opp">Código</th><th data-sort="region">Territorio</th><th data-sort="bdm">BDM</th><th data-sort="kam">KAM</th><th data-sort="tipologia">Tipología</th>
           <th data-sort="estado">Estado</th><th class="num" data-sort="aov">AOV</th><th data-sort="cierre">Cierre est.</th><th data-sort="semestre">Semestre</th>
         </tr></thead>
         <tbody id="tbody"></tbody>
@@ -703,6 +706,8 @@ const LS_KEY="pipeline_proto_v13";
    lectura: no escribe en localStorage ni en la carpeta compartida, y oculta toda la
    interfaz de edición. La copia se regenera sola en cada guardado del equipo. */
 const PARTNER_VIEW=(typeof window!=="undefined"&&window.__PARTNER__&&window.__PARTNER__.name)?String(window.__PARTNER__.name):"";
+/* «Cerrar sesión»: solo cuando la app se sirve desde el despliegue web protegido (no al abrir el archivo en local ni en la copia de partner) */
+if(!PARTNER_VIEW&&typeof location!=="undefined"&&/^https?:$/.test(location.protocol)){const lo=document.getElementById("logout");if(lo)lo.hidden=false;}
 /* Config del partner Orange Business (lado equipo): qué valores del campo «partner»
    se consideran OB, y dónde se publica su copia: una carpeta NUEVA «CRM_OB» (hermana
    de DB_CRM, en la raíz compartida) con el MISMO ejecutable del CRM (index.html). */
@@ -992,7 +997,7 @@ function buildFilters(container){
   container.appendChild(dt);
   // Buscador de cliente (en todas las vistas)
   const sb=document.createElement("div");sb.className="f";
-  sb.innerHTML=`<label>Buscar cliente</label><input type="search" data-search placeholder="Nombre…">`;
+  sb.innerHTML=`<label>Buscar cliente o código</label><input type="search" data-search placeholder="Nombre o código…">`;
   const si=sb.querySelector("input");si.value=searchRaw;
   si.addEventListener("input",()=>{searchRaw=si.value;searchTerm=normKey(si.value);
     document.querySelectorAll('[data-search]').forEach(x=>{if(x!==si)x.value=searchRaw;});render();});
@@ -1016,7 +1021,7 @@ function notifySaved(d,label){
 }
 function filtered(){return DATA.filter(d=>{
   if(!FILTER_DEFS.every(f=>!state[f.k]||(f.k==="bdm"?normKey(d[f.k])===normKey(state[f.k]):d[f.k]===state[f.k])))return false;
-  if(searchTerm&&!normKey(d.cliente).includes(searchTerm))return false;
+  if(searchTerm&&!normKey(d.cliente).includes(searchTerm)&&!normKey(d.opp||"").includes(searchTerm))return false;
   if(state.semestre&&semestreOf(d)!==state.semestre)return false;
   if(state.dateFrom||state.dateTo){const c=d.apertura;if(!c)return false;if(state.dateFrom&&c<state.dateFrom)return false;if(state.dateTo&&c>state.dateTo)return false;}
   return true;
@@ -1065,7 +1070,7 @@ const STATE_PILL={"Ganada":["var(--good)","var(--good-bg)"],"Perdida / KO":["var
 function renderTable(rows){
   const sorted=[...rows].sort(tableComparator);
   document.getElementById("tbody").innerHTML=sorted.map(d=>{const p=STATE_PILL[d.estado]||["var(--ink-2)","var(--surface-2)"];
-    return `<tr data-id="${d.id}"><td>${escHtml(d.cliente)}</td><td>${escHtml(d.region)}</td><td>${escHtml(d.bdm)}</td><td>${escHtml(d.kam)}</td><td>${escHtml(d.tipologia)}</td>
+    return `<tr data-id="${d.id}"><td>${escHtml(d.cliente)}</td><td>${d.opp?escHtml(d.opp):"—"}</td><td>${escHtml(d.region)}</td><td>${escHtml(d.bdm)}</td><td>${escHtml(d.kam)}</td><td>${escHtml(d.tipologia)}</td>
       <td><span class="pill" style="color:${p[0]};background:${p[1]}">${escHtml(d.estado)}</span>${d.revisar?` <span class="pill" style="color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)">🚩 ${escHtml(d.revisar)}</span>`:""}</td><td class="num">${d.aov?eur(d.aov):"—"}</td><td>${d.cierre||"—"}</td><td>${semestreOf(d)||"—"}</td></tr>`;}).join("");
   document.querySelectorAll('#tbody tr').forEach(tr=>tr.addEventListener('click',()=>openEdit(+tr.dataset.id)));
   document.getElementById("table-count").textContent=rows.length+" registros";
@@ -1094,7 +1099,7 @@ function renderBoard(rows){
       const n=dup[normKey(d.cliente)]||1;const isDup=d.estado!=="Perdida / KO"&&n>1;
       const dupBadge=isDup?`<span class="kc-dup" title="Este cliente aparece en ${n} oportunidades — posible duplicado">⚠ ×${n}</span>`:"";
       const revBadge=d.revisar?`<span class="kc-rev" title="Marcada para revisar: ${escHtml(d.revisar)}">🚩 ${escHtml(d.revisar)}</span>`:"";
-      return `<div class="kcard${isDup?" is-dup":""}" draggable="true" data-id="${d.id}"><div class="stripe" style="background:${STAGE_COLOR[s]}"></div><button class="kc-dup-btn" data-dup="${d.id}" title="Duplicar oportunidad" draggable="false">⧉ Duplicar</button><div class="kc-cli">${escHtml(d.cliente)}${dupBadge}${revBadge}</div>${tipo}<div class="kc-meta"><span>${escHtml(d.bdm)} · ${escHtml(d.region)}</span><span class="kc-aov">${d.aov?eur(d.aov):""}</span></div>${desc}<div class="kc-date"><span>${d.opp?escHtml(d.opp)+" · ":""}${d.apertura?("📅 "+d.apertura):"sin fecha"}</span>${sem?`<span class="sembadge">${sem}</span>`:""}</div></div>`;}).join("");
+      return `<div class="kcard${isDup?" is-dup":""}" draggable="true" data-id="${d.id}"><div class="stripe" style="background:${STAGE_COLOR[s]}"></div><button class="kc-dup-btn" data-dup="${d.id}" title="Duplicar oportunidad" draggable="false">⧉ Duplicar</button><div class="kc-cli">${escHtml(d.cliente)}${dupBadge}${revBadge}</div>${d.opp?`<span class="kc-opp" title="Código de oportunidad">${escHtml(d.opp)}</span>`:""}${tipo}<div class="kc-meta"><span>${escHtml(d.bdm)} · ${escHtml(d.region)}</span><span class="kc-aov">${d.aov?eur(d.aov):""}</span></div>${desc}<div class="kc-date"><span>${d.apertura?("📅 "+d.apertura):"sin fecha"}</span>${sem?`<span class="sembadge">${sem}</span>`:""}</div></div>`;}).join("");
     return `<div class="col" data-stage="${s}"><h3><span>${s}</span><span style="color:var(--ink-3)">${items.length}</span></h3><div class="col-val">${eur(val)}</div>${cards||'<p class="hint" style="margin:0">—</p>'}</div>`;
   }).join("");
   const k=document.getElementById("kanban");k.innerHTML=cols;
@@ -1443,7 +1448,7 @@ async function fillTemplatePptx(){
 }
 function repCsv(){
   const rows=reportTopRows(DATA.filter(d=>!repBdm||repOwner(d)===repBdm),repBdm||"__all__");
-  const columns=["Cliente","Referencia","BDM","Territorio","KAM","Tipología","Estado","Importe AOV (EUR)","Descripción","Inclusión","Cierre"];
+  const columns=["Cliente","Código de oportunidad","BDM","Territorio","KAM","Tipología","Estado","Importe AOV (EUR)","Descripción","Inclusión","Cierre"];
   // Los textos que Excel podría interpretar como fórmulas se exportan como texto.
   const cell=value=>{
     let text=String(value??"");
@@ -1583,7 +1588,7 @@ document.getElementById("m-save").addEventListener("click",()=>{
   d.kam=canonKam(comboValue("#m-kam")||"—");
   d.sector=canonSector(comboValue("#m-sector")||"Sin sector");
   d.tipologia=canonTipologia(comboValue("#m-tipologia")||"Sin tipología");
-  d.opp=comboValue("#m-opp");
+  {const nOpp=comboValue("#m-opp");if(nOpp!==String(d.opp||"").trim())d.history.push({d:today(),t:`Código de oportunidad: ${d.opp||"—"} → ${nOpp||"—"}`});d.opp=nOpp;}
   ["cliente","kam","partner","sector","tipologia"].forEach(k=>{const v=d[k];if(v&&v!=="—"&&v!=="Sin sector"&&v!=="Sin tipología")addExtraOpt(k,v);});
   d.rec=Number(document.getElementById("m-rec").value)||0;
   d.partner=comboValue("#m-partner");
@@ -1818,19 +1823,21 @@ document.getElementById('help-reset').addEventListener('click',async()=>{
   try{localStorage.removeItem(LS_KEY);localStorage.removeItem(LS_TRASH_KEY);}catch(e){}
   location.reload();
 });
+/* columna del CSV → campo interno (el código de oportunidad se guarda como `opp`) */
+const csvVal=(d,c)=>{if(c!=="codigo_oportunidad")return d[c];const v=String(d.opp||"");return /^[\s]*[=+@-]/.test(v)?"'"+v:v;};   // texto que Excel tomaría por fórmula → como texto
 document.getElementById('export').addEventListener('click',()=>{
-  const cols=["cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","cierre","partner"];
+  const cols=["cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","cierre","partner","codigo_oportunidad"];
   const esc=(v)=>{v=v==null?"":String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
-  const csv=[cols.join(";")].concat(filtered().map(d=>cols.map(c=>esc(d[c])).join(";"))).join("\n");
+  const csv=[cols.join(";")].concat(filtered().map(d=>cols.map(c=>esc(csvVal(d,c))).join(";"))).join("\n");
   const blob=new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download="pipeline_comercial.csv";a.click();
 });
 /* papelera: exportar CSV y vaciar */
 document.getElementById('trash-export').addEventListener('click',()=>{
   if(!TRASH||!TRASH.length){uiNotice("La papelera está vacía");return;}
-  const cols=["deletedAt","cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","apertura","cierre","partner"];
+  const cols=["deletedAt","cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","apertura","cierre","partner","codigo_oportunidad"];
   const esc=(v)=>{v=v==null?"":String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
-  const csv=[cols.join(";")].concat(TRASH.map(d=>cols.map(c=>esc(d[c])).join(";"))).join("\n");
+  const csv=[cols.join(";")].concat(TRASH.map(d=>cols.map(c=>esc(csvVal(d,c))).join(";"))).join("\n");
   const blob=new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download="papelera_eliminadas.csv";a.click();
 });
