@@ -520,6 +520,7 @@
       <div class="grow"></div>
       <button class="reset" id="export-partner" title="Genera el ejecutable del CRM (index.html) en una carpeta nueva que elijas, de solo lectura y con los datos únicamente del partner Orange Business (OB)">⬇ Generar CRM de partner (OB)</button>
       <button class="reset" id="export">⬇ Exportar CSV</button>
+      <button class="reset" id="export-json" title="Copia completa de todos los datos y la papelera, con el mismo formato que pipeline.json (sin filtros)">⬇ Exportar JSON</button>
     </div>
     <div class="filters" id="filters2"></div>
     <div class="twrap">
@@ -597,6 +598,7 @@
       <h3>Datos (pestaña Registros)</h3>
       <ul>
         <li><b>Exportar CSV:</b> descarga los datos (se abre en Excel).</li>
+        <li><b>Exportar JSON:</b> descarga una copia completa (todas las oportunidades y la papelera, sin filtros) con el formato de <span class="mono">pipeline.json</span>; sirve de copia de seguridad y para cargar los datos en otro sitio.</li>
       </ul>
 
       <h3>Si algo va mal</h3>
@@ -1825,6 +1827,13 @@ document.getElementById('help-reset').addEventListener('click',async()=>{
 });
 /* columna del CSV → campo interno (el código de oportunidad se guarda como `opp`) */
 const csvVal=(d,c)=>{if(c!=="codigo_oportunidad")return d[c];const v=String(d.opp||"");return /^[\s]*[=+@-]/.test(v)?"'"+v:v;};   // texto que Excel tomaría por fórmula → como texto
+/* copia completa en formato pipeline.json: todos los datos y la papelera, sin filtros */
+document.getElementById('export-json').addEventListener('click',()=>{
+  const version=(cloud&&cloud.version)||0,hoy=new Date().toISOString();
+  const doc={version,updatedAt:hoy,updatedBy:(typeof cloudUser==="function"&&cloudUser())||"—",data:DATA,trash:TRASH};
+  repDownload(JSON.stringify(doc,null,2),"application/json",`pipeline_${hoy.slice(0,10)}_v${version}.json`);
+  uiNotice(`JSON exportado · ${DATA.length} oportunidades y ${TRASH.length} en la papelera`);
+});
 document.getElementById('export').addEventListener('click',()=>{
   const cols=["cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","cierre","partner","codigo_oportunidad"];
   const esc=(v)=>{v=v==null?"":String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};

@@ -169,3 +169,19 @@ test("guardar la ficha sin tocar un código con espacios no inventa cambios en e
   assert.ok(!d.history.some((h) => /Código de oportunidad/.test(h.t)), "anotó un cambio inexistente");
   await context.close();
 });
+
+test("Exportar JSON descarga una copia completa con el formato de pipeline.json", async () => {
+  const { context, page, errores } = await abrir();
+  await pestaña(page, "table");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#export-json")]);
+  assert.match(dl.suggestedFilename(), /^pipeline_\d{4}-\d{2}-\d{2}_v\d+\.json$/);
+  const doc = JSON.parse(await readFile(await dl.path(), "utf8"));
+  assert.ok(Number.isInteger(doc.version));
+  assert.ok(!Number.isNaN(Date.parse(doc.updatedAt)));
+  assert.equal(typeof doc.updatedBy, "string");
+  assert.ok(Array.isArray(doc.trash));
+  assert.deepEqual(doc.data.map((d) => d.id).sort(), [1, 2]);
+  assert.equal(doc.data.find((d) => d.id === 1).opp, "OPP-1234567");
+  assert.deepEqual(errores, []);
+  await context.close();
+});
