@@ -1448,7 +1448,7 @@ async function fillTemplatePptx(){
 }
 function repCsv(){
   const rows=reportTopRows(DATA.filter(d=>!repBdm||repOwner(d)===repBdm),repBdm||"__all__");
-  const columns=["Cliente","Referencia","BDM","Territorio","KAM","Tipología","Estado","Importe AOV (EUR)","Descripción","Inclusión","Cierre"];
+  const columns=["Cliente","Código de oportunidad","BDM","Territorio","KAM","Tipología","Estado","Importe AOV (EUR)","Descripción","Inclusión","Cierre"];
   // Los textos que Excel podría interpretar como fórmulas se exportan como texto.
   const cell=value=>{
     let text=String(value??"");
@@ -1824,7 +1824,7 @@ document.getElementById('help-reset').addEventListener('click',async()=>{
   location.reload();
 });
 /* columna del CSV → campo interno (el código de oportunidad se guarda como `opp`) */
-const csvVal=(d,c)=>c==="codigo_oportunidad"?(d.opp||""):d[c];
+const csvVal=(d,c)=>{if(c!=="codigo_oportunidad")return d[c];const v=String(d.opp||"");return /^[\s]*[=+@-]/.test(v)?"'"+v:v;};   // texto que Excel tomaría por fórmula → como texto
 document.getElementById('export').addEventListener('click',()=>{
   const cols=["codigo_oportunidad","cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","cierre","partner"];
   const esc=(v)=>{v=v==null?"":String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
