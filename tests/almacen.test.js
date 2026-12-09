@@ -137,6 +137,13 @@ test("cada guardado conserva la versión anterior en un historial acotado", asyn
   assert.equal(JSON.parse(hist[0]).version, HISTORIAL_MAX + 4, "el más reciente va primero");
 });
 
+test("HEAD (detección del servidor) responde 200 sin cuerpo y marcado, sin exigir la cabecera de escritura", async () => {
+  const res = await pedir("HEAD", "pipeline.json", { sinMarca: true });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-crm-store"), "1");
+  assert.equal(await res.text(), "");
+});
+
 test("otros métodos: 405", async () => {
   assert.equal((await pedir("POST", "pipeline.json", { cuerpo: doc(1) })).status, 405);
 });
