@@ -22,7 +22,7 @@ const CABECERAS = {
   "x-robots-tag": "noindex, nofollow",
 };
 
-function ajustes() {
+export function ajustes() {
   const password = process.env.CRM_PASSWORD || "";
   const secreto = process.env.CRM_SESSION_SECRET || "";
   if (password.length < 12 || secreto.length < 32) return null;
@@ -55,7 +55,7 @@ async function firmar(aj, caduca) {
   return b64url(await hmac(aj.secreto, `v1.${caduca}.${aj.password}`));
 }
 
-async function sesionValida(request, aj) {
+export async function sesionValida(request, aj) {
   const cookies = request.headers.get("cookie") || "";
   const m = cookies.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
   if (!m) return false;

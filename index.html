@@ -1864,6 +1864,57 @@ async function idbGet(k){try{const db=await idbOpen();return await new Promise((
 async function readJson(name){try{const fh=await cloud.dir.getFileHandle(name);const f=await fh.getFile();const t=await f.text();return t?JSON.parse(t):null;}catch(e){return null;}}
 async function writeJson(name,obj){const fh=await cloud.dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(JSON.stringify(obj,null,2));await w.close();}
 async function removeFile(name){try{await cloud.dir.removeEntry(name);}catch(e){}}
+/* ===== Opción C: datos en el servidor (web con contraseña en Vercel) =====
+   Una «carpeta virtual» con la misma forma que la de File System Access, apoyada en
+   /api/store: así se reutiliza toda la lógica de versión, turno y sondeo. */
+const SERVER_API="/api/store",SERVER_IDLE_MS=1800000;
+let lastActivity=Date.now();
+function serverCapable(){return !PARTNER_VIEW&&typeof location!=="undefined"&&/^https?:$/.test(location.protocol);}
+function donde(){return cloud&&cloud.server?"el servidor":"la carpeta del equipo";}
+function sessionExpired(){if(cloud.expired)return;cloud.expired=true;clearInterval(cloud.poll);uiNotice("La sesión ha caducado · vuelve a entrar");setTimeout(()=>{location.href="/login";},1500);}
+function serverDir(){
+  let lock=null,lockAt=0;
+  async function req(method,name,body,keepalive){
+    const headers={};
+    if(method!=="GET")headers["x-crm"]="1";
+    if(body!==undefined)headers["content-type"]="application/json";
+    if(method==="GET"&&name===CLOUD_FILE&&cloud.version>0)headers["x-crm-version"]=String(cloud.version);
+    const r=await fetch(SERVER_API+"?f="+encodeURIComponent(name),{method,headers,body,cache:"no-store",credentials:"same-origin",keepalive:!!keepalive});
+    if(r.status===401){sessionExpired();throw new Error("sesión caducada");}
+    if(method==="GET"&&name===CLOUD_FILE){lock=r.headers.get("x-crm-lock")||"";lockAt=nowMs();}
+    return r;
+  }
+  return {name:DB_SUBDIR,kind:"directory",server:true,
+    async getFileHandle(name){return {kind:"file",name,
+      async getFile(){return {async text(){
+        if(name===BACKUP_FILE)return "";                            // el servidor guarda su propio historial
+        if(name===LOCK_FILE&&nowMs()-lockAt<3000)return lock||"";   // el turno llega con el sondeo
+        const v=cloud.version,r=await req("GET",name);
+        if(r.status===304)return JSON.stringify({version:v});       // sin cambios: no se descarga
+        if(r.status===404)return "";
+        if(!r.ok)throw new Error("HTTP "+r.status);
+        return await r.text();}};},
+      async createWritable(){let buf="";return {async write(t){buf+=t;},async close(){
+        if(name===BACKUP_FILE)return;
+        const r=await req("PUT",name,buf);
+        if(r.status===409){const e=new Error("Otro guardó antes");e.conflict=true;throw e;}
+        if(!r.ok)throw new Error("HTTP "+r.status);
+        if(name===LOCK_FILE){lock=buf;lockAt=nowMs();}}};}};},
+    async removeEntry(name,keep){await req("DELETE",name,undefined,keep);if(name===LOCK_FILE){lock="";lockAt=nowMs();}},
+    async *values(){},
+    async getDirectoryHandle(){throw new Error("no disponible en el servidor");}
+  };
+}
+async function connectServer(){
+  cloud.server=true;cloud.dir=serverDir();cloud.parent=null;cloud.connected=true;cloud.needGesture=false;
+  ["pointerdown","keydown","scroll"].forEach(ev=>window.addEventListener(ev,()=>{lastActivity=Date.now();},{passive:true,capture:true}));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){lastActivity=Date.now();if(cloud.connected&&!cloud.editing)pullData(false);}});
+  await pullData(true);startPoll();renderCloudBar();
+}
+async function detectServer(){
+  if(!serverCapable())return false;
+  try{const r=await fetch(SERVER_API+"?f="+encodeURIComponent(CLOUD_FILE),{method:"HEAD",cache:"no-store",credentials:"same-origin"});return r.headers.get("x-crm-store")==="1";}catch(e){return false;}
+}
 async function pickFolder(){if(PARTNER_VIEW)return;if(!fsSupported()){uiNotice("Usa Chrome o Edge para esta función");return;}try{const h=await window.showDirectoryPicker({mode:"readwrite",id:"crm-data"});await connectDir(h,true);}catch(e){}}
 /* resuelve la carpeta de datos: si ya es DB_CRM la usa; si existe la reutiliza; solo la crea si no existe (evita anidar/duplicar) */
 async function resolveDataDir(parent){
@@ -1882,7 +1933,7 @@ async function connectDir(handle,ask){
   await writePartnerBuild();   // crea/actualiza CRM_OB/index.html al conectar (por si no hubo cambios en el pull)
 }
 async function tryReconnect(){const h=await idbGet("dir");if(!h)return;try{const q=await h.queryPermission({mode:"readwrite"});cloud.parent=h;cloud.connected=true;cloud.needGesture=(q!=="granted");if(!cloud.needGesture){cloud.dir=await resolveDataDir(h);await pullData(true);startPoll();await writePartnerBuild();}renderCloudBar();}catch(e){}}
-async function ensureFile(){const cur=await readJson(CLOUD_FILE);if(cur)return;cloud.version=1;await writeJson(CLOUD_FILE,{version:1,updatedAt:new Date().toISOString(),updatedBy:cloudUser()||"—",data:DATA,trash:TRASH});cloud.lastSnap=snapshot();}
+async function ensureFile(){if(cloud.server){if(!(cloud.version>0))uiNotice("Aún no hay datos en el servidor");return;}const cur=await readJson(CLOUD_FILE);if(cur)return;cloud.version=1;await writeJson(CLOUD_FILE,{version:1,updatedAt:new Date().toISOString(),updatedBy:cloudUser()||"—",data:DATA,trash:TRASH});cloud.lastSnap=snapshot();}
 async function pullData(initial){
   if(!cloud.connected)return;
   if(cloud.editing&&!initial)return;
@@ -1951,7 +2002,7 @@ async function exportPartnerView(){
 /* regenera el ejecutable del partner en una carpeta NUEVA de la raíz compartida:
    CRM_OB/index.html (hermana de DB_CRM, aislada del resto de datos del equipo). */
 async function writePartnerBuild(){
-  if(PARTNER_VIEW||!cloud||!cloud.connected)return;
+  if(PARTNER_VIEW||!cloud||!cloud.connected||cloud.server)return;
   const root=cloud.parent||cloud.dir;if(!root)return;
   const obRows=DATA.filter(d=>isOBPartner(d.partner));
   try{
@@ -1971,8 +2022,14 @@ async function pushNow(){
   const cur=await readJson(CLOUD_FILE);
   if(cur&&(cur.version||0)>cloud.version){uiNotice("El archivo cambió (otro guardó). Recargando…");await pullData(true);return;}
   if(cur&&Array.isArray(cur.data))try{await writeJson(BACKUP_FILE,cur);}catch(e){}   // copia del estado anterior
-  cloud.version=(cloud.version||0)+1;
-  await writeJson(CLOUD_FILE,{version:cloud.version,updatedAt:new Date().toISOString(),updatedBy:cloudUser()||"—",data:DATA,trash:TRASH});
+  const nueva=(cloud.version||0)+1;
+  try{await writeJson(CLOUD_FILE,{version:nueva,updatedAt:new Date().toISOString(),updatedBy:cloudUser()||"—",data:DATA,trash:TRASH});}
+  catch(e){
+    if(e&&e.conflict){uiNotice("Otra persona guardó antes. Recargando…");await pullData(true);}
+    else uiNotice("No se pudo guardar en "+donde()+" · se reintentará con el próximo cambio");
+    return;
+  }
+  cloud.version=nueva;
   cloud.lastSnap=snapshot();
   await writePartnerBuild();   // mantiene actualizada la copia de solo lectura del partner OB
 }
@@ -1989,16 +2046,16 @@ async function beginEdit(){
     if(cloud.editSince&&nowMs()-cloud.editSince>LOCK_NAG_MS){cloud.editSince=nowMs();   // recordatorio cada 30 min
       uiNotice("Llevas mucho tiempo con el turno de edición abierto · pulsa «Terminar edición» para liberarlo");}
   },HEARTBEAT_MS);
-  renderCloudBar();uiNotice("Editando — tus cambios se guardan en la carpeta del equipo");
+  renderCloudBar();uiNotice("Editando — tus cambios se guardan en "+donde());
 }
 async function endEdit(){
   if(!cloud.editing)return;
   clearInterval(cloud.heartbeat);cloud.heartbeat=null;
   await pushNow();
   const lock=await readJson(LOCK_FILE);if(!lock||lock.user===cloudUser())await removeFile(LOCK_FILE);
-  cloud.editing=false;renderCloudBar();uiNotice("Guardado en la carpeta del equipo · turno liberado");
+  cloud.editing=false;renderCloudBar();uiNotice("Guardado en "+donde()+" · turno liberado");
 }
-function startPoll(){clearInterval(cloud.poll);cloud.poll=setInterval(()=>{if(cloud.connected&&!cloud.needGesture&&!cloud.editing)pullData(false);},POLL_MS);}
+function startPoll(){clearInterval(cloud.poll);cloud.poll=setInterval(()=>{if(cloud.server&&(document.hidden||Date.now()-lastActivity>SERVER_IDLE_MS))return;if(cloud.connected&&!cloud.needGesture&&!cloud.editing)pullData(false);},POLL_MS);}
 function cloudBlocked(){
   if(!cloud||!cloud.connected)return false;
   if(cloud.editing)return false;
@@ -2007,7 +2064,7 @@ function cloudBlocked(){
 }
 function renderCloudBar(){
   const bar=document.getElementById("cloudbar");if(!bar)return;
-  if(!fsSupported()){bar.style.display="none";return;}
+  if(!fsSupported()&&!cloud.server){bar.style.display="none";return;}
   bar.style.display="flex";
   const idle=cloud.connected&&!cloud.needGesture&&!cloud.editing&&!cloud.other&&!(cloud.conflict&&cloud.conflict.length);
   bar.className="cloudbar"+(cloud.connected&&!cloud.needGesture?(cloud.editing?" on":" ro"):"")+(idle?" min":"");
@@ -2019,9 +2076,9 @@ function renderCloudBar(){
   h+='<span class="cb-dot"></span>';
   if(!cloud.connected){h+='<span><b>Para trabajar en equipo, conecta la carpeta compartida</b> (solo hace falta una vez).</span><span class="grow"></span><button class="btn" id="cb-connect">☁ Conectar carpeta compartida</button>';}
   else if(cloud.needGesture){h+='<span>Reconecta la carpeta del equipo para ver/guardar cambios.</span><span class="grow"></span><button class="btn" id="cb-connect">🔓 Reconectar</button>';}
-  else if(cloud.editing){h+=`<span><b>Editando</b> · guardando en la carpeta del equipo</span><span class="grow"></span><button class="reset" id="cb-end">✓ Terminar edición</button>`;}
+  else if(cloud.editing){h+=`<span><b>Editando</b> · guardando en ${donde()}</span><span class="grow"></span><button class="reset" id="cb-end">✓ Terminar edición</button>`;}
   else if(cloud.other){h+=`<span>✏️ <b>${escHtml(cloud.other)}</b> está editando · tú en solo lectura</span><span class="grow"></span><button class="reset" id="cb-force" title="Usar solo si sabes que ya no está editando">Liberar turno</button><button class="reset" id="cb-refresh">↻ Actualizar</button>`;}
-  else{h+='<span>Conectado a la carpeta del equipo</span><span class="grow"></span><button class="btn" id="cb-edit">✏️ Editar</button><button class="reset" id="cb-refresh" title="Traer cambios del equipo">↻</button>';}
+  else{h+='<span>'+(cloud.server?'Datos del equipo en el servidor':'Conectado a la carpeta del equipo')+'</span><span class="grow"></span><button class="btn" id="cb-edit">✏️ Editar</button><button class="reset" id="cb-refresh" title="Traer cambios del equipo">↻</button>';}
   bar.innerHTML=h;
   if(g("cb-connect"))g("cb-connect").onclick=()=>cloud.parent?connectDir(cloud.parent,true):pickFolder();
   if(g("cb-edit"))g("cb-edit").onclick=beginEdit;
@@ -2050,6 +2107,9 @@ document.getElementById("conn-go").addEventListener("click",async()=>{
 document.getElementById("conn-skip").addEventListener("click",hideConnectModal);
 async function cloudInit(){
   renderCloudBar();
+  if(await detectServer()){await connectServer();
+    window.addEventListener("beforeunload",()=>{if(cloud.editing){try{cloud.dir.removeEntry(LOCK_FILE,true);}catch(e){}}});
+    return;}
   if(fsSupported())await tryReconnect();
   if(fsSupported()&&cloud.needGesture)showConnectModal();   // modal bloqueante para reconectar (al abrir una sesión nueva)
   window.addEventListener("focus",()=>{if(cloud.connected&&!cloud.needGesture&&!cloud.editing)pullData(false);});

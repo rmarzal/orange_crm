@@ -1,0 +1,6 @@
+{
+  "name": "orange-crm",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}
