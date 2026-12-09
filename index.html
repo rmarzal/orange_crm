@@ -1588,7 +1588,7 @@ document.getElementById("m-save").addEventListener("click",()=>{
   d.kam=canonKam(comboValue("#m-kam")||"—");
   d.sector=canonSector(comboValue("#m-sector")||"Sin sector");
   d.tipologia=canonTipologia(comboValue("#m-tipologia")||"Sin tipología");
-  {const nOpp=comboValue("#m-opp");if(nOpp!==(d.opp||""))d.history.push({d:today(),t:`Código de oportunidad: ${d.opp||"—"} → ${nOpp||"—"}`});d.opp=nOpp;}
+  {const nOpp=comboValue("#m-opp");if(nOpp!==String(d.opp||"").trim())d.history.push({d:today(),t:`Código de oportunidad: ${d.opp||"—"} → ${nOpp||"—"}`});d.opp=nOpp;}
   ["cliente","kam","partner","sector","tipologia"].forEach(k=>{const v=d[k];if(v&&v!=="—"&&v!=="Sin sector"&&v!=="Sin tipología")addExtraOpt(k,v);});
   d.rec=Number(document.getElementById("m-rec").value)||0;
   d.partner=comboValue("#m-partner");
@@ -1826,7 +1826,7 @@ document.getElementById('help-reset').addEventListener('click',async()=>{
 /* columna del CSV → campo interno (el código de oportunidad se guarda como `opp`) */
 const csvVal=(d,c)=>{if(c!=="codigo_oportunidad")return d[c];const v=String(d.opp||"");return /^[\s]*[=+@-]/.test(v)?"'"+v:v;};   // texto que Excel tomaría por fórmula → como texto
 document.getElementById('export').addEventListener('click',()=>{
-  const cols=["codigo_oportunidad","cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","cierre","partner"];
+  const cols=["cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","cierre","partner","codigo_oportunidad"];
   const esc=(v)=>{v=v==null?"":String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
   const csv=[cols.join(";")].concat(filtered().map(d=>cols.map(c=>esc(csvVal(d,c))).join(";"))).join("\n");
   const blob=new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");
@@ -1835,7 +1835,7 @@ document.getElementById('export').addEventListener('click',()=>{
 /* papelera: exportar CSV y vaciar */
 document.getElementById('trash-export').addEventListener('click',()=>{
   if(!TRASH||!TRASH.length){uiNotice("La papelera está vacía");return;}
-  const cols=["deletedAt","codigo_oportunidad","cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","apertura","cierre","partner"];
+  const cols=["deletedAt","cliente","region","bdm","kam","sector","tipologia","estado","motivo_ko","aov","rec","apertura","cierre","partner","codigo_oportunidad"];
   const esc=(v)=>{v=v==null?"":String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
   const csv=[cols.join(";")].concat(TRASH.map(d=>cols.map(c=>esc(csvVal(d,c))).join(";"))).join("\n");
   const blob=new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");

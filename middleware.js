@@ -26,8 +26,10 @@ function ajustes() {
   const password = process.env.CRM_PASSWORD || "";
   const secreto = process.env.CRM_SESSION_SECRET || "";
   if (password.length < 12 || secreto.length < 32) return null;
-  const retraso = Number(process.env.CRM_LOGIN_DELAY_MS ?? 800);
-  return { password, secreto, retraso: Number.isFinite(retraso) ? retraso : 800 };
+  // El retraso ante fallo solo se puede ajustar fuera de producción (pruebas).
+  const ajustado = Number(process.env.CRM_LOGIN_DELAY_MS ?? 800);
+  const retraso = process.env.VERCEL_ENV === "production" || !Number.isFinite(ajustado) ? 800 : ajustado;
+  return { password, secreto, retraso };
 }
 
 function b64url(buf) {
@@ -131,6 +133,6 @@ export default async function middleware(request) {
   if (await sesionValida(request, aj)) return seguir();
 
   const quiereHtml = request.method === "GET" && (request.headers.get("accept") || "").includes("text/html");
-  if (quiereHtml && (ruta === "/" || ruta === "/index.html")) return redirigir("/login", 302);
+  if (quiereHtml) return redirigir("/login", 302);
   return new Response("No autorizado", { status: 401, headers: { ...CABECERAS, "content-type": "text/plain; charset=utf-8" } });
 }
