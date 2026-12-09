@@ -164,8 +164,29 @@ Permite enseñar el CRM a un partner **sin darle acceso total**: solo ve
 - La contraseña (`CRM_PASSWORD`) y el secreto de firma (`CRM_SESSION_SECRET`)
   viven solo en las variables de entorno de Vercel (Production y Preview) y en
   1Password; nunca en el código. Si faltan, el despliegue queda cerrado (503).
-- Los datos siguen en el navegador de cada usuario o en la carpeta compartida:
-  Vercel no guarda oportunidades.
+- **Datos del equipo en el servidor** (ORA-25). En la versión web, la app
+  detecta `/api/store` y trabaja contra el servidor, desde cualquier navegador
+  o móvil. Usa el mismo flujo que la carpeta compartida: «Editar» toma el turno,
+  los cambios se guardan solos y «Terminar edición» lo libera. Abierta como
+  archivo local sigue funcionando como siempre: navegador o carpeta compartida.
+- Almacén: Upstash Redis (Marketplace de Vercel, plan gratuito, región `fra1`).
+  Variables `KV_REST_API_URL` y `KV_REST_API_TOKEN`, que crea la integración.
+  Lógica en `lib/almacen.js`; la función es `api/store.js`.
+  - Sin sesión válida no responde: doble barrera con el middleware. Las escrituras
+    exigen la cabecera `x-crm: 1` (protección CSRF).
+  - Solo admite `pipeline.json`, `pipeline.lock.json` y `pipeline.backup.json`.
+  - Rechaza (409) cualquier pipeline cuya versión no sea más nueva que la
+    guardada. Si otra persona guardó antes, la app avisa y recarga.
+  - Cada guardado deja la versión anterior en `crm:historial`, con las 20 últimas.
+  - El turno de edición caduca solo a los 120 s sin latido.
+  - Para no gastar el plan gratuito, el sondeo (cada 15 s) envía la versión que
+    ya tiene: si no cambió, el servidor responde sin datos (marca
+    `x-crm-unchanged`; no se usa 304 porque Vercel le quita las cabeceras). Además,
+    se pausa con la pestaña oculta o tras 30 min sin uso.
+- **Recuperar una versión anterior:** en la consola de Upstash (o con
+  `LRANGE crm:historial 0 19`), se copia la que interese y se vuelve a subir con
+  una versión mayor que la actual. Los datos reales nunca van a este repositorio,
+  que es público.
 
 ## Pruebas
 
@@ -174,7 +195,9 @@ cd tests && npm ci && npm test
 ```
 
 `codigo-oportunidad.test.js` recorre la app real en Chromium sin cabeza con
-datos sintéticos; `acceso.test.js` prueba el control de acceso del servidor.
+datos sintéticos; `acceso.test.js` prueba el control de acceso del servidor;
+`almacen.test.js` prueba la API de datos y `datos-servidor.test.js`, la app
+contra esa API con dos navegadores a la vez (almacén en memoria).
 
 ## Estado
 
